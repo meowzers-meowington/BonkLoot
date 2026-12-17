@@ -2,7 +2,7 @@
 ## Title: BonkLoot
 ## Notes: Master-looter helper: side panel of dropped items, one-click raid announce, award tracking, CSV export, roster + sim-BiS data.
 ## Author: Bonk
-## Version: 0.15.5
+## Version: 0.16.0
 ## SavedVariables: BonkLootDB
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10
 

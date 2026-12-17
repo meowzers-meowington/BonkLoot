@@ -1,4 +1,4 @@
-# BonkLoot project notes (current: v0.15.5)
+# BonkLoot project notes (current: v0.16.0)
 
 ## What it is
 WoW "Forever" client addon for a guild loot master who decides loot alone (not a council). Announces drops, collects replies,
@@ -23,10 +23,14 @@ awards, fills the trade window (never presses Accept), keeps loot history. Roste
   Sim data page: `BL:SimRows(mode, filter)`, `BL:SimSummary()`, `BL.SIM_VERSION = "1.0.69"` (hand-set; update when loot data is refreshed).
 - Tooltips: `BL:AddSimLines(tt, itemId)` (BiS list with sim gains, close list) used on panel and history item tooltips.
 - Roster window (RosterEditor.lua): editable Name/Class/Spec/Role, Sim, Loot columns; Tab moves between fields; resizable grip (db.rosterWinH).
-- Data: tools/build_data.py builds ItemData.lua from tools/loot.json (316 items, 29 bosses, 31 builds, WoWSims 1.0.69).
+- Data: `python3 tools/update_data.py` pulls loot.json + bis-data.json from https://physixtential.github.io/forever-raid-bis/
+  (repo github.com/physixtential/forever-raid-bis; `--from DIR` reads a local clone) and rewrites ONLY ItemData.lua via build_data.py.
+  WoWSims version and update time are written into ItemData.lua (`BL.Data.simVersion/generated`) and shown on the Sim data page.
+  A WoW addon cannot download anything in game, so "pulling" happens at build time. `.github/workflows/update-data.yml` does it every 6h in
+  the user's repo (github.com/meowzers-meowington/BonkLoot, public). Currently 340 items, 32 bosses, 31 builds, WoWSims 1.0.78.
 
 ## Dev / deploy
-- Edit `/home/claude/BonkLoot/BonkLoot/`; tests: `cd /home/claude/BonkLoot && /tmp/claude-0/s/737088074770/scratchpad/luarun/runlua tools/test_addon.lua 2>&1 | grep -E "FAIL|passed|LUA ERROR"` (313 passing).
+- Working copy is the git repo (clone of the user's GitHub repo). Edit `BonkLoot/`; tests: `cd <repo> && <runlua> tools/test_addon.lua 2>&1 | grep -E "FAIL|passed|LUA ERROR"` (313 passing).
 - Bump version in BonkLoot.toc and `BL.version` in Core.lua each release.
 - Install: copy to /mnt/user-data/outputs/BonkLoot/, device_stage_files (mtimeMs), device_commit_files with expectedMtimeMs.
   Target `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\BonkLoot`. User then types /reload (restart if a file was added).
@@ -56,5 +60,4 @@ auto-add to roster on award, reload persistence of the panel.
 ## How the user works with me
 Short requests with screenshots; wants each change installed straight into the game folder, then told to /reload. Prefers plain wording,
 no code talk. Iterates on UI looks (alignment, overlap, colours). Always keep the old features when adding new UI.
-The BiS source is a claude.ai artifact I cannot read; the user supplies a zip export (extract to scratchpad) and tools/loot.json
-is regenerated with `build_data.build_items('tools/loot.json')` only (leave Roster.lua alone).
+The BiS data now comes from the physixtential/forever-raid-bis repo (see Data above); use tools/update_data.py, never regenerate Roster.lua.

@@ -95,7 +95,7 @@ onEvent(BL.frame, "ADDON_LOADED", "BonkLoot")
 check(BL.db ~= nil, "db initialised")
 check(#BL.roster == 21, "roster loaded: " .. #BL.roster)
 local nitems = 0 for _ in pairs(BL.Data.items) do nitems = nitems + 1 end
-check(nitems == 316, "items loaded: " .. nitems)
+check(nitems > 300, "items loaded: " .. nitems)
 
 local function byName(n) return BL.rosterIndex[BL.norm(n)] end
 check(#byName("Tj Reej").builds == 1 and byName("Tj Reej").builds[1] == "warrior_dps__pre_bis_fury", "Fury resolves to fury build")
@@ -115,7 +115,7 @@ local crown = idOf("Thaloruun, Crown of the Wild King")
 local e = BL:AddEntry(linkOf(crown), nil, "test")
 local cands = BL:Candidates(e)
 check(cands[1].name == "Boneless Horse", "Crown goes first to Feral (got " .. cands[1].name .. ")")
-check(cands[1].kind == "bis" and math.abs(cands[1].value - 21.8) < 0.01, "Feral value 21.8")
+check(cands[1].kind == "bis" and math.abs(cands[1].value - BL.Data.items[crown].w.druid_feralcat__defaults) < 0.01, "Feral value comes from the sim data")
 local last = cands[#cands]
 check(last ~= nil, "candidates listed")
 
@@ -195,13 +195,14 @@ end
 do
   do
     local ri = BL:SimRows("items", "")
-    check(#ri == 316, "sim page lists every item (" .. #ri .. ")")
+    check(#ri == nitems, "sim page lists every item (" .. #ri .. ")")
     check(#BL:SimRows("items", "feral") > 0, "sim item filter by spec works")
     check(#BL:SimRows("items", "zzzz-nothing") == 0, "sim filter with no match is empty")
-    check(#BL:SimRows("builds", "") == 31, "sim page lists every build")
+    local nb = 0 for _ in pairs(BL.Data.builds) do nb = nb + 1 end
+    check(#BL:SimRows("builds", "") == nb, "sim page lists every build")
     check(#BL:SimRows("roster", "") == #BL.roster, "sim page lists every raider")
     local n, b, bl, m, tot = BL:SimSummary()
-    check(n == 316 and bl == 31 and tot == #BL.roster and m <= tot, "sim summary numbers")
+    check(n == nitems and bl == nb and tot == #BL.roster and m <= tot, "sim summary numbers")
     local tt = { lines = 0, SetText = function() end, AddLine = function(self) self.lines = self.lines + 1 end }
     for _, mode in ipairs({ "items", "builds", "roster" }) do BL:SimRows(mode, "")[1].tip(tt) end
     check(tt.lines > 0, "sim row tooltips build")

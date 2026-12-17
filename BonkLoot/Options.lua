@@ -491,7 +491,7 @@ end
 ------------------------------------------------------------------------
 -- sim data viewer (a page in Options > AddOns): what the BiS suggestions are based on
 ------------------------------------------------------------------------
-BL.SIM_VERSION = "1.0.69" -- WoWSims release the bundled item data was made from
+BL.SIM_VERSION = "?" -- fallback only; the real value is BL.Data.simVersion, written by tools/update_data.py
 
 local function simBuildName(b)
   local info = BL.Data.builds[b]
@@ -705,7 +705,7 @@ local function buildSimPanel(f, y)
   local function refresh()
     local nItems, nBosses, nBuilds, matched, total = BL:SimSummary()
     info:SetText(string.format("Data from WoWSims %s: |cffffd100%d|r items, |cffffd100%d|r bosses, |cffffd100%d|r builds.  |cffffd100%d|r of |cffffd100%d|r raiders are matched to a build.",
-      BL.SIM_VERSION, nItems, nBosses, nBuilds, matched, total))
+      (BL.Data.simVersion ~= "" and BL.Data.simVersion or BL.SIM_VERSION) or "?", nItems, nBosses, nBuilds, matched, total))
     for m, b in pairs(btns) do if b.SetEnabled then b:SetEnabled(m ~= mode) end end
     for i = 1, 3 do heads[i]:SetText(HEADS[mode][i]) end
     list = BL:SimRows(mode, filter)
