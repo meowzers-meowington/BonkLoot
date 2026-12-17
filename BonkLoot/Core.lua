@@ -1,6 +1,6 @@
 -- BonkLoot core: loot queue, sim-fit lookup, announce, award, history, CSV.
 local ADDON, BL = ...
-BL.version = "0.17.1"
+BL.version = "0.17.0"
 BL.Data = BL.Data or {}
 local D = BL.Data
 D.items = D.items or {}
@@ -512,16 +512,9 @@ function BL:AddEntry(link, icon, source)
   return entry
 end
 
--- the tier tokens (e.g. "Corrupted Chestguard of the Warden") are handed out outside BonkLoot, so loot scans,
--- auto-loot and bag pickups skip them. Adding one by hand still works.
-function BL:IsTierToken(id)
-  local it = D.items[tonumber(id)]
-  return it and it.slot and tostring(it.slot):lower():find("token for", 1, true) and true or false
-end
-
 ------------------------------------------------------------------------
 -- panel order: items grouped by type (weapons, then plate / mail / leather / cloth, then cloaks-neck-rings-trinkets,
--- then anything else), and by slot inside each group. Tier tokens never come here (see IsTierToken).
+-- then tier tokens by class set, then anything else), and by slot inside each group.
 ------------------------------------------------------------------------
 local ARMOR_SLOTS = { head = 1, shoulder = 2, chest = 3, wrist = 4, hands = 5, waist = 6, legs = 7, feet = 8 }
 local ACC_SLOTS = { back = 1, neck = 2, ring = 3, trinket = 4 }
@@ -544,7 +537,10 @@ BL.TYPE_GROUPS = {
   weapons = { 1, "Weapons" },
   plate = { 2, "Plate" }, mail = { 3, "Mail" }, leather = { 4, "Leather" }, cloth = { 5, "Cloth" }, armor = { 6, "Armor (type unknown)" },
   acc = { 7, "Cloaks, necks, rings and trinkets" },
-  other = { 8, "Other" },
+  tokenA = { 8, "Tier tokens: Paladin, Rogue, Priest" },
+  tokenB = { 9, "Tier tokens: Warrior, Shaman, Warlock" },
+  tokenC = { 10, "Tier tokens: Hunter, Mage, Druid" },
+  other = { 11, "Other" },
 }
 
 local function slotWeaponRank(s)
@@ -597,6 +593,12 @@ function BL:TypeGroup(entry)
   end
   if not slot and equip and EQUIP_SLOT[equip] then slot = EQUIP_SLOT[equip] end
   if not slot then return "other", 0, "" end
+  -- tier tokens: "Tier 1 head token for paladin, rogue, priest"
+  local tier, tslot, classes = slot:match("^tier%s*(%d+)%s+(%a+)%s+token for%s+(.+)$")
+  if tier then
+    local key = classes:find("paladin") and "tokenA" or classes:find("warrior") and "tokenB" or classes:find("hunter") and "tokenC" or "other"
+    return key, (tonumber(tier) or 0) * 100 + (ARMOR_SLOTS[tslot] or 50), slot
+  end
   local wr = slotWeaponRank(slot)
   if wr then return "weapons", wr, slot end
   if ARMOR_SLOTS[slot] then
@@ -780,9 +782,7 @@ function BL:AutoLoot()
       local qty = GetLootSlotInfo and select(3, GetLootSlotInfo(slot)) or 1
       local stack, bind = itemTraits(link)
       local stacks = (tonumber(qty) or 1) > 1 or (stack or 0) > 1
-      if self:IsTierToken(id) then
-        -- tier tokens stay in the loot window for you to hand out
-      elseif self:Blacklisted(id) then
+      if self:Blacklisted(id) then
         skippedList = skippedList + 1
       elseif stack == nil or (stacks and bind == nil) or (stacks and bind == 1) then
         skippedStack = skippedStack + 1 -- stacks and binds on pickup, or we cannot tell: leave it in the window
@@ -826,9 +826,7 @@ function BL:ScanLoot()
     if link and qualityOf(link) >= self.db.minQuality then
       local id = itemIdOf(link)
       seen[id] = (seen[id] or 0) + 1
-      if self:IsTierToken(id) then
-        -- tier token: not tracked here
-      elseif seen[id] > pendingCount(self, id) then
+      if seen[id] > pendingCount(self, id) then
         local icon = GetLootSlotInfo and (GetLootSlotInfo(slot))
         if self:AddEntry(link, icon, "loot") then added = added + 1 end
       end
@@ -863,7 +861,7 @@ function BL:OnSelfLoot(msg)
     local link = msg:match(pat)
     if link and link:find("|Hitem:") then
       link = extractLinks(link)[1] or link
-      if qualityOf(link) >= self.db.minQuality and not self:IsTierToken(itemIdOf(link)) then
+      if qualityOf(link) >= self.db.minQuality then
         local id = itemIdOf(link)
         local found
         for _, e in ipairs(self.queue) do
