@@ -1,6 +1,6 @@
 -- BonkLoot core: loot queue, sim-fit lookup, announce, award, history, CSV.
 local ADDON, BL = ...
-BL.version = "0.17.0"
+BL.version = "0.17.2"
 BL.Data = BL.Data or {}
 local D = BL.Data
 D.items = D.items or {}
@@ -592,6 +592,18 @@ function BL:TypeGroup(entry)
     end
   end
   if not slot and equip and EQUIP_SLOT[equip] then slot = EQUIP_SLOT[equip] end
+  if not slot or not slot:find("token for", 1, true) then
+    -- a token the sim data does not list yet (a newer tier): the "of the Sentinel / Harbinger / Warden" name gives the class set
+    local nm = tostring(entry.name or ""):lower()
+    local key = nm:find("corrupted", 1, true) and (nm:find("of the sentinel", 1, true) and "tokenA" or nm:find("of the harbinger", 1, true) and "tokenB"
+      or nm:find("of the warden", 1, true) and "tokenC") or nil
+    if key then
+      local r = (nm:find("helm") or nm:find("crown")) and 1 or nm:find("pauldron") and 2 or (nm:find("chestguard") or nm:find("breastplate") or nm:find("robe")) and 3
+        or (nm:find("bracer") or nm:find("wristguard")) and 4 or (nm:find("gauntlet") or nm:find("glove")) and 5 or nm:find("belt") and 6
+        or (nm:find("legguard") or nm:find("legging") or nm:find("leg")) and 7 or nm:find("boot") and 8 or 50
+      return key, 900 + r, nm
+    end
+  end
   if not slot then return "other", 0, "" end
   -- tier tokens: "Tier 1 head token for paladin, rogue, priest"
   local tier, tslot, classes = slot:match("^tier%s*(%d+)%s+(%a+)%s+token for%s+(.+)$")

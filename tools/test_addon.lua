@@ -244,6 +244,12 @@ do
     local hasTokHeads = 0 for _, h in ipairs(heads) do if h:find("^Tier tokens") then hasTokHeads = hasTokHeads + 1 end end
     check(hasTokHeads == 3, "three token groups (" .. hasTokHeads .. ")")
     check(posOf[ids.head] < posOf[ids.feet] or BL:TypeGroup(BL.queue[5]) ~= BL:TypeGroup(BL.queue[8]), "head before feet inside an armor group")
+    do -- a token the data does not know yet is placed by its name
+      local g1 = BL:TypeGroup({ id = 999000001, name = "Corrupted Gauntlets of the Harbinger", link = "" })
+      local g2 = BL:TypeGroup({ id = 999000002, name = "Corrupted Helm of the Sentinel", link = "" })
+      local g3 = BL:TypeGroup({ id = 999000003, name = "Corrupted Legguards of the Warden", link = "" })
+      check(g1 == "tokenB" and g2 == "tokenA" and g3 == "tokenC", "unknown corrupted tokens grouped by name")
+    end
     check(#BL.queue == 8 and BL.queue[1].id == ids.tokC, "queue order itself is untouched")
     BL.queue = savedQ
   end
