@@ -240,10 +240,27 @@ do
     for i, id in ipairs(seq) do posOf[id] = i end
     check(posOf[ids.one] < posOf[ids.two], "one-hands before two-hands")
     check(posOf[ids.ring] < posOf[ids.tokA], "accessories before tier tokens")
-    check(posOf[ids.tokA] < posOf[ids.tokB] and posOf[ids.tokB] < posOf[ids.tokC], "tokens: paladin/rogue/priest, then warrior/shaman/warlock, then hunter/mage/druid")
+    check(BL:IsTierToken(ids.tokA) and BL:IsTierToken(ids.tokB) and BL:IsTierToken(ids.tokC) and not BL:IsTierToken(ids.head), "tier tokens are recognised")
     local hasTokHeads = 0 for _, h in ipairs(heads) do if h:find("^Tier tokens") then hasTokHeads = hasTokHeads + 1 end end
-    check(hasTokHeads == 3, "three token groups (" .. hasTokHeads .. ")")
+    check(hasTokHeads == 0, "no token groups any more")
     check(posOf[ids.head] < posOf[ids.feet] or BL:TypeGroup(BL.queue[5]) ~= BL:TypeGroup(BL.queue[8]), "head before feet inside an armor group")
+    do -- loot scan skips tier tokens but takes normal items
+      local chestId = firstWith(function(it) return it.slot == "Chest" end)
+      local links = { linkOf(ids.tokA), linkOf(chestId) }
+      local oldML, oldAL, n0 = BL.IsMasterLooter, BL.AutoLoot, #BL.queue
+      local oldG = { GetNumLootItems, LootSlotHasItem, GetLootSlotLink, GetLootSlotInfo }
+      BL.IsMasterLooter = function() return true end
+      BL.AutoLoot = function() end
+      GetNumLootItems = function() return 2 end
+      LootSlotHasItem = function() return true end
+      GetLootSlotLink = function(i) return links[i] end
+      GetLootSlotInfo = nil
+      BL:ScanLoot()
+      check(#BL.queue == n0 + 1 and BL.queue[#BL.queue].id == chestId, "loot scan adds the armor piece, not the tier token")
+      BL.queue[#BL.queue] = nil
+      BL.IsMasterLooter, BL.AutoLoot = oldML, oldAL
+      GetNumLootItems, LootSlotHasItem, GetLootSlotLink, GetLootSlotInfo = oldG[1], oldG[2], oldG[3], oldG[4]
+    end
     check(#BL.queue == 8 and BL.queue[1].id == ids.tokC, "queue order itself is untouched")
     BL.queue = savedQ
   end
