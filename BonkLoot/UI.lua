@@ -140,7 +140,7 @@ end
 local function makeRow(i)
   local r = CreateFrame("Button", nil, panel)
   r:SetSize(PANEL_W - 16, ROW_H)
-  r:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -(60 + (i - 1) * ROW_H))
+  r:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -(60 + (i - 1) * ROW_H)) -- RefreshPanel repositions it
   r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   r.icon = r:CreateTexture(nil, "ARTWORK")
   r.icon:SetSize(30, 30)
@@ -218,35 +218,61 @@ local function makeRow(i)
   return r
 end
 
+local HEAD_H = 20
+local headers = {}
+local function makeHeader()
+  local h = CreateFrame("Frame", nil, panel)
+  h:SetSize(PANEL_W - 16, HEAD_H)
+  h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  h.text:SetPoint("LEFT", 4, -2)
+  h.line = h:CreateTexture(nil, "ARTWORK")
+  h.line:SetColorTexture(1, 0.82, 0, 0.35)
+  h.line:SetHeight(1)
+  h.line:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 2, 1)
+  h.line:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", -2, 1)
+  return h
+end
+
 function BL:RefreshPanel()
   if not panel then return end
   local q = self.queue
-  for i = 1, math.max(#q, #rows) do
-    if i <= #q and not rows[i] then rows[i] = makeRow(i) end
-    local r = rows[i]
-    if r then
-      local e = q[i]
-      if e then
-        r.entry = e
-        r.icon:SetTexture(iconFor(e))
-        r.l1:SetText(e.link)
-        r.l2:SetText(rowText(e))
-        r.award:SetShown(not e.winner)
-        r.say:SetShown(not e.winner)
-        r.change:SetShown(e.winner ~= nil)
-        local right = e.winner and -68 or -128
-        r.l1:SetPoint("TOPRIGHT", r, "TOPRIGHT", right, -4)
-        r.l2:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", right, 4)
-        r.icon:SetAlpha(e.winner and 0.55 or 1)
-        r:Show()
-      else
-        r.entry = nil
-        r:Hide()
-      end
+  local display = self:GroupedQueue()
+  local y, ri, hi = 60, 0, 0
+  for _, d in ipairs(display) do
+    if d.header then
+      hi = hi + 1
+      if not headers[hi] then headers[hi] = makeHeader() end
+      local h = headers[hi]
+      h.text:SetText(d.header .. "  |cff999999(" .. d.count .. ")|r")
+      h:ClearAllPoints()
+      h:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -y)
+      h:Show()
+      y = y + HEAD_H
+    else
+      ri = ri + 1
+      if not rows[ri] then rows[ri] = makeRow(ri) end
+      local r, e = rows[ri], d.entry
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -y)
+      y = y + ROW_H
+      r.entry = e
+      r.icon:SetTexture(iconFor(e))
+      r.l1:SetText(e.link)
+      r.l2:SetText(rowText(e))
+      r.award:SetShown(not e.winner)
+      r.say:SetShown(not e.winner)
+      r.change:SetShown(e.winner ~= nil)
+      local right = e.winner and -68 or -128
+      r.l1:SetPoint("TOPRIGHT", r, "TOPRIGHT", right, -4)
+      r.l2:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", right, 4)
+      r.icon:SetAlpha(e.winner and 0.55 or 1)
+      r:Show()
     end
   end
+  for i = ri + 1, #rows do rows[i].entry = nil; rows[i]:Hide() end
+  for i = hi + 1, #headers do headers[i]:Hide() end
   panel.empty:SetShown(#q == 0)
-  panel:SetHeight(72 + math.max(1, #q) * ROW_H)
+  panel:SetHeight(12 + math.max(60 + ROW_H, y))
 end
 
 function BL:ShowPanel() if panel then panel:Show(); self:RefreshPanel() end end

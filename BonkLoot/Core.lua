@@ -1,6 +1,6 @@
 -- BonkLoot core: loot queue, sim-fit lookup, announce, award, history, CSV.
 local ADDON, BL = ...
-BL.version = "0.16.0"
+BL.version = "0.17.0"
 BL.Data = BL.Data or {}
 local D = BL.Data
 D.items = D.items or {}
@@ -510,6 +510,127 @@ function BL:AddEntry(link, icon, source)
   }
   self.queue[#self.queue + 1] = entry
   return entry
+end
+
+------------------------------------------------------------------------
+-- panel order: items grouped by type (weapons, then plate / mail / leather / cloth, then cloaks-neck-rings-trinkets,
+-- then tier tokens by class set, then anything else), and by slot inside each group.
+------------------------------------------------------------------------
+local ARMOR_SLOTS = { head = 1, shoulder = 2, chest = 3, wrist = 4, hands = 5, waist = 6, legs = 7, feet = 8 }
+local ACC_SLOTS = { back = 1, neck = 2, ring = 3, trinket = 4 }
+local EQUIP_SLOT = { -- equipLoc from the game, used for items the sim data does not know
+  INVTYPE_HEAD = "head", INVTYPE_SHOULDER = "shoulder", INVTYPE_CHEST = "chest", INVTYPE_ROBE = "chest",
+  INVTYPE_WRIST = "wrist", INVTYPE_HAND = "hands", INVTYPE_WAIST = "waist", INVTYPE_LEGS = "legs", INVTYPE_FEET = "feet",
+  INVTYPE_CLOAK = "back", INVTYPE_NECK = "neck", INVTYPE_FINGER = "ring", INVTYPE_TRINKET = "trinket",
+  INVTYPE_WEAPON = "one-hand", INVTYPE_WEAPONMAINHAND = "main hand", INVTYPE_WEAPONOFFHAND = "off hand",
+  INVTYPE_2HWEAPON = "two-hand", INVTYPE_SHIELD = "off hand shield", INVTYPE_HOLDABLE = "held in off hand",
+  INVTYPE_RANGED = "ranged", INVTYPE_RANGEDRIGHT = "ranged", INVTYPE_THROWN = "ranged", INVTYPE_RELIC = "ranged / relic",
+}
+local ARMOR_BY_CLASS = {
+  WARRIOR = "plate", PALADIN = "plate", HUNTER = "mail", SHAMAN = "mail",
+  ROGUE = "leather", DRUID = "leather", MAGE = "cloth", PRIEST = "cloth", WARLOCK = "cloth",
+}
+local ARMOR_SUB = { [1] = "cloth", [2] = "leather", [3] = "mail", [4] = "plate" }
+
+-- groups in display order: key -> { order, label }
+BL.TYPE_GROUPS = {
+  weapons = { 1, "Weapons" },
+  plate = { 2, "Plate" }, mail = { 3, "Mail" }, leather = { 4, "Leather" }, cloth = { 5, "Cloth" }, armor = { 6, "Armor (type unknown)" },
+  acc = { 7, "Cloaks, necks, rings and trinkets" },
+  tokenA = { 8, "Tier tokens: Paladin, Rogue, Priest" },
+  tokenB = { 9, "Tier tokens: Warrior, Shaman, Warlock" },
+  tokenC = { 10, "Tier tokens: Hunter, Mage, Druid" },
+  other = { 11, "Other" },
+}
+
+local function slotWeaponRank(s)
+  if s:find("ranged") or s:find("relic") then return 40 end
+  if s:find("two%-hand") or s:find("two hand") then return 30 end
+  if s:find("shield") or s:find("held in off") then return 20 end
+  if s:find("^off hand") then return 12 end
+  if s:find("^main hand") then return 11 end
+  if s:find("one%-hand") or s:find("one hand") then return 10 end
+  return nil
+end
+
+-- guess the armor type from the classes the sim says use the item (only when the game cannot tell us)
+local function armorFromSim(id)
+  local it = D.items[id]
+  if not it then return nil end
+  local votes = {}
+  for _, tbl in ipairs({ it.w or {}, it.d or {} }) do
+    for b in pairs(tbl) do
+      local cls = D.builds[b] and D.builds[b].class
+      local t = cls and ARMOR_BY_CLASS[cls]
+      if t then votes[t] = (votes[t] or 0) + 1 end
+    end
+    if next(votes) then break end
+  end
+  local best, bv
+  for _, t in ipairs({ "plate", "mail", "leather", "cloth" }) do
+    if votes[t] and (not bv or votes[t] > bv) then best, bv = t, votes[t] end
+  end
+  return best
+end
+
+-- returns group key, rank inside the group, and a tie-break text
+function BL:TypeGroup(entry)
+  local id = entry.id
+  local it = D.items[id]
+  local slot = it and it.slot and tostring(it.slot):lower() or nil
+  local sub, equip
+  local info = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  if info then
+    local ok, _, _, _, loc, _, classId, subId = pcall(info, entry.link or id)
+    if ok then equip = loc; if classId == 4 then sub = ARMOR_SUB[subId] end end
+  end
+  if not sub and GetItemInfo then -- looted items are cached, so the armor type word is usually there
+    local ok, r = pcall(function() return select(7, GetItemInfo(entry.link or id)) end)
+    if ok and type(r) == "string" then
+      local l = r:lower()
+      if l == "plate" or l == "mail" or l == "leather" or l == "cloth" then sub = l end
+    end
+  end
+  if not slot and equip and EQUIP_SLOT[equip] then slot = EQUIP_SLOT[equip] end
+  if not slot then return "other", 0, "" end
+  -- tier tokens: "Tier 1 head token for paladin, rogue, priest"
+  local tier, tslot, classes = slot:match("^tier%s*(%d+)%s+(%a+)%s+token for%s+(.+)$")
+  if tier then
+    local key = classes:find("paladin") and "tokenA" or classes:find("warrior") and "tokenB" or classes:find("hunter") and "tokenC" or "other"
+    return key, (tonumber(tier) or 0) * 100 + (ARMOR_SLOTS[tslot] or 50), slot
+  end
+  local wr = slotWeaponRank(slot)
+  if wr then return "weapons", wr, slot end
+  if ARMOR_SLOTS[slot] then
+    local t = sub or armorFromSim(id) or "armor"
+    return t, ARMOR_SLOTS[slot], slot
+  end
+  if ACC_SLOTS[slot] then return "acc", ACC_SLOTS[slot], slot end
+  return "other", 0, slot
+end
+
+-- the queue in display order, with a header entry before each group: { header = label, count = n } or { entry = e }
+function BL:GroupedQueue()
+  local list = {}
+  for _, e in ipairs(self.queue) do
+    local g, rank, tie = self:TypeGroup(e)
+    list[#list + 1] = { e = e, g = g, order = (self.TYPE_GROUPS[g] or self.TYPE_GROUPS.other)[1], rank = rank, tie = tie }
+  end
+  table.sort(list, function(a, b)
+    if a.order ~= b.order then return a.order < b.order end
+    if a.rank ~= b.rank then return a.rank < b.rank end
+    if a.tie ~= b.tie then return a.tie < b.tie end
+    return (a.e.key or 0) < (b.e.key or 0)
+  end)
+  local out, i = {}, 1
+  while i <= #list do
+    local j = i
+    while j < #list and list[j + 1].g == list[i].g do j = j + 1 end
+    out[#out + 1] = { header = (self.TYPE_GROUPS[list[i].g] or self.TYPE_GROUPS.other)[2], count = j - i + 1 }
+    for k = i, j do out[#out + 1] = { entry = list[k].e } end
+    i = j + 1
+  end
+  return out
 end
 
 ------------------------------------------------------------------------

@@ -213,6 +213,40 @@ do
     check(BL:AddSimLines(tt, anyId) and tt.n >= 2, "item tooltip gets the sim detail lines")
     check(BL:AddSimLines(tt, 999999999) == false, "unknown item adds nothing")
   end
+  do
+    -- grouped panel order
+    local function firstWith(pred) local ids = {} for id, it in pairs(BL.Data.items) do if pred(it) then ids[#ids + 1] = id end end table.sort(ids) return ids[1] end
+    local savedQ = BL.queue
+    BL.queue = {}
+    local function add(id) return BL:AddEntry(linkOf(id), nil, "test") end
+    local ids = {
+      tokC = firstWith(function(it) return it.slot:find("token for hunter") and it.slot:find("head") end),
+      tokA = firstWith(function(it) return it.slot:find("token for paladin") and it.slot:find("feet") end),
+      tokB = firstWith(function(it) return it.slot:find("token for warrior") and it.slot:find("head") end),
+      two = firstWith(function(it) return it.slot:find("^Two%-hand") end),
+      one = firstWith(function(it) return it.slot:find("^One%-hand") or it.slot:find("^Main hand") end),
+      ring = firstWith(function(it) return it.slot == "Ring" end),
+      head = firstWith(function(it) return it.slot == "Head" end),
+      feet = firstWith(function(it) return it.slot == "Feet" end),
+    }
+    for _, k in ipairs({ "tokC", "ring", "two", "tokA", "feet", "one", "tokB", "head" }) do add(ids[k]) end
+    local disp = BL:GroupedQueue()
+    local heads, seq = {}, {}
+    for _, d in ipairs(disp) do
+      if d.header then heads[#heads + 1] = d.header else seq[#seq + 1] = d.entry.id end
+    end
+    check(heads[1] == "Weapons", "weapons come first (" .. tostring(heads[1]) .. ")")
+    local posOf = {}
+    for i, id in ipairs(seq) do posOf[id] = i end
+    check(posOf[ids.one] < posOf[ids.two], "one-hands before two-hands")
+    check(posOf[ids.ring] < posOf[ids.tokA], "accessories before tier tokens")
+    check(posOf[ids.tokA] < posOf[ids.tokB] and posOf[ids.tokB] < posOf[ids.tokC], "tokens: paladin/rogue/priest, then warrior/shaman/warlock, then hunter/mage/druid")
+    local hasTokHeads = 0 for _, h in ipairs(heads) do if h:find("^Tier tokens") then hasTokHeads = hasTokHeads + 1 end end
+    check(hasTokHeads == 3, "three token groups (" .. hasTokHeads .. ")")
+    check(posOf[ids.head] < posOf[ids.feet] or BL:TypeGroup(BL.queue[5]) ~= BL:TypeGroup(BL.queue[8]), "head before feet inside an armor group")
+    check(#BL.queue == 8 and BL.queue[1].id == ids.tokC, "queue order itself is untouched")
+    BL.queue = savedQ
+  end
   check(BL.settingsPages and #BL.settingsPages == 7, "AddOns settings pages built (" .. tostring(BL.settingsPages and #BL.settingsPages) .. ")")
   check(BL.optionControls and #BL.optionControls >= 14, "options controls built (" .. tostring(BL.optionControls and #BL.optionControls) .. ")")
   for _, word in ipairs({ "opt", "options", "o" }) do
