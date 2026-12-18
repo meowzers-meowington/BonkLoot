@@ -23,6 +23,13 @@ local function respText(r)
   return respColor(r) .. r .. "|r"
 end
 
+-- who to show for a history record: a disenchant says "Disenchanted", never the disenchanter's name
+local DE_TEXT = "|cffc080ffDisenchanted|r"
+local function whoText(rec, name)
+  if rec and rec.resp == "DE" then return DE_TEXT end
+  return BL:ClassHex(rec and rec.class) .. tostring(name or (rec and rec.player) or "?") .. "|r"
+end
+
 local ROW_H, PANEL_W = 38, 390
 local QMARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 
@@ -204,8 +211,8 @@ local function makeRow(i)
       GameTooltip:AddLine("Already received (" .. #got .. "):", 1, 0.82, 0)
       for i, r in ipairs(got) do
         if i > 8 then GameTooltip:AddLine("   +" .. (#got - 8) .. " more in Loot History", 0.6, 0.6, 0.6) break end
-        local resp = (r.resp and r.resp ~= "") and (respText(r.resp) .. "  ") or ""
-        GameTooltip:AddLine("   " .. BL:ClassHex(r.class) .. tostring(r.player or "?") .. "|r  " ..
+        local resp = (r.resp and r.resp ~= "" and r.resp ~= "DE") and (respText(r.resp) .. "  ") or ""
+        GameTooltip:AddLine("   " .. whoText(r) .. "  " ..
           resp .. "|cff999999" .. tostring(r.date or ""):sub(1, 10) .. "|r")
       end
     end
@@ -434,9 +441,9 @@ function BL:RefreshCleared()
       r.icon:SetSize(30, 30)
       r.icon:SetTexture(iconFor({ id = it.rec.itemId }))
       r.l1:SetText(it.rec.link or it.rec.item or "?")
-      local who = BL:ClassHex(it.rec.class) .. tostring(it.rec.player or "?") .. "|r"
+      local who = whoText(it.rec)
       local bits = { who }
-      if it.rec.resp and it.rec.resp ~= "" then bits[#bits + 1] = respText(it.rec.resp) end
+      if it.rec.resp and it.rec.resp ~= "" and it.rec.resp ~= "DE" then bits[#bits + 1] = respText(it.rec.resp) end
       bits[#bits + 1] = tostring(it.rec.date or ""):sub(12, 16)
       r.l2:SetText(table.concat(bits, "  |cff777777-|r  "))
       r.restore:Hide()
@@ -452,9 +459,8 @@ function BL:RefreshCleared()
       local bits = {}
       if e.winner then
         local rec = e.rec
-        bits[#bits + 1] = BL:ClassHex(rec and rec.class) .. tostring(e.winner) .. "|r"
-        if rec and rec.resp and rec.resp ~= "" then bits[#bits + 1] = respText(rec.resp) end
-        if e.de then bits[#bits + 1] = "|cffc080ffdisenchant|r" end
+        bits[#bits + 1] = e.de and DE_TEXT or whoText(rec, e.winner)
+        if rec and rec.resp and rec.resp ~= "" and rec.resp ~= "DE" and not e.de then bits[#bits + 1] = respText(rec.resp) end
         if rec and rec.date then bits[#bits + 1] = tostring(rec.date):sub(12, 16) end
       else
         local n = replyCounts(e)
@@ -577,7 +583,7 @@ local function buildCleared()
           if IsShiftKeyDown() then
             BL:DeleteAward(r.rec) -- shift-click: no questions asked
           else
-            StaticPopup_Show("BONKLOOT_DELAWARD", r.rec.link or r.rec.item, tostring(r.rec.player or "?"), { rec = r.rec })
+            StaticPopup_Show("BONKLOOT_DELAWARD", r.rec.link or r.rec.item, (r.rec.resp == "DE") and "Disenchanted" or tostring(r.rec.player or "?"), { rec = r.rec })
           end
         elseif r.entry then
           if IsShiftKeyDown() then
