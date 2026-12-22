@@ -404,5 +404,5 @@ BL.Data.items = {
   [17064] = { n="Shard of the Scale", boss="Onyxia", raid="Onyxia's Lair", slot="Trinket", w={}, d={} },
   [17075] = { n="Vis'kag the Bloodletter", boss="Onyxia", raid="Onyxia's Lair", slot="Main hand sword", w={}, d={} },
 }
-BL.Data.generated = "21 Dec 00:18"
+BL.Data.generated = "21 Dec 19:30"
 BL.Data.simVersion = "1.0.98"
