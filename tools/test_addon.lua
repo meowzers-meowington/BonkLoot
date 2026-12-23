@@ -725,6 +725,24 @@ do
   onEvent(BL.frame, "TRADE_SHOW"); flushTimers()
   check(next(tradeSlots) == nil and not t3.tradePlaced, "item missing from bags: nothing placed")
 
+  -- two awards to the same player: the game confirms a slot late, so they must go into different slots
+  do
+    local clicks, held = {}, nil
+    reset(); tradeNPC = "Tj Reej"
+    BL.queue = {}
+    local d1 = BL:AddEntry(linkOf(278488), nil, "manual")
+    local d2 = BL:AddEntry(linkOf(278488), nil, "manual")
+    BL:Award(d1, "Tj Reej"); BL:Award(d2, "Tj Reej")
+    local oldGet, oldClick = GetTradePlayerItemInfo, ClickTradeButton
+    GetTradePlayerItemInfo = function() return nil end -- the slot never shows as filled in time
+    ClickTradeButton = function(i) clicks[#clicks + 1] = i; if cursor then cursor = false; picked = nil end end
+    onEvent(BL.frame, "TRADE_SHOW"); flushTimers()
+    check(#clicks == 2 and clicks[1] == 1 and clicks[2] == 2, "two awards go into slots 1 and 2 (" .. table.concat(clicks, ",") .. ")")
+    check(d1.tradePlaced and d2.tradePlaced, "both placements remembered")
+    GetTradePlayerItemInfo, ClickTradeButton = oldGet, oldClick
+    d1.tradePlaced, d2.tradePlaced = nil, nil
+  end
+
   tradeNPC = nil
   C_Container = nil; GetTradePlayerItemInfo = nil; ClickTradeButton = nil
   BL.queue = {}; BL.db.history = {}

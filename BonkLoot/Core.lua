@@ -1,6 +1,6 @@
 -- BonkLoot core: loot queue, sim-fit lookup, announce, award, history, CSV.
 local ADDON, BL = ...
-BL.version = "0.17.4"
+BL.version = "0.17.5"
 BL.Data = BL.Data or {}
 local D = BL.Data
 D.items = D.items or {}
@@ -1915,8 +1915,8 @@ function BL:CountInBags(itemId)
   return n
 end
 
-local function firstFreeTradeSlot()
-  for i = 1, 6 do
+local function firstFreeTradeSlot(from)
+  for i = from or 1, 6 do
     local name = GetTradePlayerItemInfo(i)
     if not name or name == "" then return i end
   end
@@ -2002,35 +2002,63 @@ function BL:FillTrade(partner, wanted)
   end
   local split = (C_Container and C_Container.SplitContainerItem) or SplitContainerItem
 
-  for _, e in ipairs(wanted) do
-    if e.winner and not e.delivered and not e.tradePlaced then
-      local slotIdx = firstFreeTradeSlot()
-      if not slotIdx then
-        print_("The trade window is full, so " .. e.link .. " was not added.")
-      else
-        local bag, slot = self:FindInBags(e.id)
-        if not bag then
-          print_("I could not find " .. e.link .. " in your bags. If someone else looted it, they have to trade it to " .. e.winner .. ".")
-        else
-          local before = self:CountInBags(e.id)
-          local ok
-          if split and slotCount(bag, slot) > 1 then
-            ok = pcall(split, bag, slot, 1) -- stackable item: trade one, not the whole stack
-          else
-            ok = pcall(pickup, bag, slot)
-          end
-          if ok then ok = pcall(ClickTradeButton, slotIdx) end
-          if CursorHasItem and CursorHasItem() then
-            if ClearCursor then ClearCursor() end
-            print_("The game would not put " .. e.link .. " in the trade (it may not be tradeable). Your cursor was cleared.")
-          elseif ok then
-            e.tradePlaced = { count = before }
-            print_("Put " .. e.link .. " in the trade with " .. e.winner .. ". Check it, then press Accept yourself.")
-          end
-        end
-      end
+  -- One item at a time with a short pause between them. The game confirms a trade slot a moment after the click,
+  -- so asking for "the first empty slot" again straight away returned the same slot and the second item pushed the
+  -- first one back out. We remember the slots we used and only go upward.
+  local nextSlot = 1
+  local function place(e)
+    local slotIdx = firstFreeTradeSlot(nextSlot)
+    if not slotIdx then
+      print_("The trade window is full, so " .. e.link .. " was not added.")
+      return
+    end
+    local bag, slot = self:FindInBags(e.id)
+    if not bag then
+      print_("I could not find " .. e.link .. " in your bags. If someone else looted it, they have to trade it to " .. e.winner .. ".")
+      return
+    end
+    local before = self:CountInBags(e.id)
+    local ok
+    if split and slotCount(bag, slot) > 1 then
+      ok = pcall(split, bag, slot, 1) -- stackable item: trade one, not the whole stack
+    else
+      ok = pcall(pickup, bag, slot)
+    end
+    if ok then ok = pcall(ClickTradeButton, slotIdx) end
+    if CursorHasItem and CursorHasItem() then
+      if ClearCursor then ClearCursor() end
+      print_("The game would not put " .. e.link .. " in the trade (it may not be tradeable). Your cursor was cleared.")
+    elseif ok then
+      e.tradePlaced = { count = before, slot = slotIdx }
+      nextSlot = slotIdx + 1
+      print_("Put " .. e.link .. " in the trade with " .. e.winner .. ". Check it, then press Accept yourself.")
     end
   end
+
+  local todo = {}
+  for _, e in ipairs(wanted) do
+    if e.winner and not e.delivered and not e.tradePlaced then todo[#todo + 1] = e end
+  end
+  local function step(i)
+    local e = todo[i]
+    if not e then return end
+    if i > 1 then -- re-check before each further item
+      if TradeFrame and TradeFrame.IsShown and not TradeFrame:IsShown() then return end
+      local who = tradePartner()
+      if not who or not self:SameName(who, partner) then return end
+      if InCombatLockdown and InCombatLockdown() then return end
+      if CursorHasItem and CursorHasItem() then
+        print_("Your cursor is holding something, so I stopped filling the trade. Reopen the trade for the rest.")
+        return
+      end
+    end
+    place(e)
+    if todo[i + 1] then
+      if C_Timer and C_Timer.After then C_Timer.After(0.4, function() BL:Try(function() step(i + 1) end) end)
+      else step(i + 1) end
+    end
+  end
+  step(1)
 end
 
 -- the client may not send TRADE_SHOW the way we expect, so also watch the trade frame itself
@@ -2044,9 +2072,22 @@ end
 function BL:OnTradeClosed()
   local function check()
     local done = {}
+    -- several copies of one item can be in the same trade: count how many really left the bags and
+    -- mark that many of those awards (not all of them) as delivered
+    local byId = {}
     for _, e in ipairs(self.queue) do
       if e.tradePlaced then
-        if self:CountInBags(e.id) < e.tradePlaced.count then
+        local g = byId[e.id]
+        if not g then g = { list = {}, before = e.tradePlaced.count } byId[e.id] = g end
+        g.list[#g.list + 1] = e
+        if e.tradePlaced.count > g.before then g.before = e.tradePlaced.count end
+      end
+    end
+    for id, g in pairs(byId) do
+      local left = math.max(0, g.before - self:CountInBags(id))
+      for _, e in ipairs(g.list) do
+        if left > 0 then
+          left = left - 1
           e.delivered = true
           done[#done + 1] = e
           print_(e.link .. " was traded to " .. tostring(e.winner) .. ". Moved to Current History.")
