@@ -1,6 +1,6 @@
 -- BonkLoot core: loot queue, sim-fit lookup, announce, award, history, CSV.
 local ADDON, BL = ...
-BL.version = "0.17.3"
+BL.version = "0.17.4"
 BL.Data = BL.Data or {}
 local D = BL.Data
 D.items = D.items or {}
